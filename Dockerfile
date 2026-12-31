@@ -1,19 +1,30 @@
-# Build:  docker build -t rtp2httpd-auth-gateway .
-# Mirror example (mainland China): --build-arg NODE_IMAGE=docker.m.daocloud.io/library/node:22-alpine
-ARG NODE_IMAGE=node:22-alpine
-FROM ${NODE_IMAGE}
+# syntax=docker/dockerfile:1
+#
+# Multi-stage build: compile a static Go binary and ship it on scratch.
+# The final image contains only the binary (~6 MB) and CA certificates.
+#
+# Override the builder image when needed, e.g. for a registry mirror:
+#   docker build --build-arg GO_IMAGE=mirror.example.com/library/golang:1.23-alpine -t rtp2httpd-auth-gateway .
+ARG GO_IMAGE=golang:1.23-alpine
 
-ENV NODE_ENV=production
-WORKDIR /app
+FROM ${GO_IMAGE} AS builder
+WORKDIR /src
 
-# Zero runtime dependencies: only the standard library is used.
-COPY package.json ./
-COPY src ./src
+RUN apk add --no-cache ca-certificates
 
-USER node
+COPY go.mod ./
+COPY *.go ./
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/rtp2httpd-auth-gateway .
+
+FROM scratch
+COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=builder /out/rtp2httpd-auth-gateway /rtp2httpd-auth-gateway
+
+# Run as a non-root user (uid/gid 1000) so mounted secret files stay private.
+USER 1000:1000
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
-  CMD ["node", "src/server.js", "--healthcheck"]
+  CMD ["/rtp2httpd-auth-gateway", "--healthcheck"]
 
-CMD ["node", "src/server.js"]
+ENTRYPOINT ["/rtp2httpd-auth-gateway"]

@@ -1,5 +1,8 @@
-node_modules/
 secrets/
+.env
 *.log
 .DS_Store
-.env
+/rtp2httpd-auth-gateway
+/rtp2httpd-auth-gateway.exe
+/dist/
+coverage.out

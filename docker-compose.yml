@@ -3,18 +3,19 @@ services:
     build:
       context: .
       args:
-        NODE_IMAGE: ${NODE_IMAGE:-node:22-alpine}
+        GO_IMAGE: ${GO_IMAGE:-golang:1.23-alpine}
     image: rtp2httpd-auth-gateway:latest
     container_name: rtp2httpd-auth-gateway
     restart: unless-stopped
-    # If the HTTPS reverse proxy runs on the same host (e.g. DSM / Synology
-    # reverse proxy), binding to loopback is the safest choice. If the reverse
-    # proxy is on another machine or in a container, change this to
-    # "192.168.1.100:18080:8080" (LAN) or whatever address it can reach.
+    # If the HTTPS reverse proxy runs on the same host (e.g. nginx / Caddy /
+    # Synology DSM reverse proxy), binding to loopback is the safest choice.
+    # If the reverse proxy is on another machine or in a container, change this
+    # to "<gateway-host-lan-ip>:18080:8080".
     ports:
       - "127.0.0.1:18080:8080"
     environment:
-      UPSTREAM_URL: "http://192.168.1.100:5140"
+      # Address of your rtp2httpd instance (keep it on LAN / private network).
+      UPSTREAM_URL: "http://192.168.1.10:5140"
       AUTH_USER: "iptv"
       AUTH_PASSWORD_FILE: "/run/secrets/auth_password"
       LISTEN_HOST: "0.0.0.0"
@@ -26,7 +27,7 @@ services:
       #
       # Optional: pin the public origin written into playlist URLs, otherwise it
       # is derived from X-Forwarded-Proto / X-Forwarded-Host / Host.
-      # PUBLIC_BASE_URL: "https://iptv.example.com:5001"
+      # PUBLIC_BASE_URL: "https://iptv.example.com"
       #
       # Optional: serve HTTPS directly from this container (no separate reverse proxy).
       # TLS_CERT_FILE: "/certs/fullchain.pem"
@@ -34,14 +35,12 @@ services:
     secrets:
       - auth_password
     read_only: true
-    tmpfs:
-      - /tmp
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
     healthcheck:
-      test: ["CMD", "node", "src/server.js", "--healthcheck"]
+      test: ["CMD", "/rtp2httpd-auth-gateway", "--healthcheck"]
       interval: 30s
       timeout: 5s
       retries: 3
