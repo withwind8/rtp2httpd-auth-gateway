@@ -1,0 +1,7 @@
+.git
+.github
+test
+secrets
+*.md
+*.log
+.env

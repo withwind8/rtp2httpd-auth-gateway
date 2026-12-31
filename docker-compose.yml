@@ -1,0 +1,54 @@
+services:
+  rtp2httpd-auth-gateway:
+    build:
+      context: .
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:22-alpine}
+    image: rtp2httpd-auth-gateway:latest
+    container_name: rtp2httpd-auth-gateway
+    restart: unless-stopped
+    # If the HTTPS reverse proxy runs on the same host (e.g. DSM / Synology
+    # reverse proxy), binding to loopback is the safest choice. If the reverse
+    # proxy is on another machine or in a container, change this to
+    # "192.168.1.100:18080:8080" (LAN) or whatever address it can reach.
+    ports:
+      - "127.0.0.1:18080:8080"
+    environment:
+      UPSTREAM_URL: "http://192.168.1.100:5140"
+      AUTH_USER: "iptv"
+      AUTH_PASSWORD_FILE: "/run/secrets/auth_password"
+      LISTEN_HOST: "0.0.0.0"
+      PORT: "8080"
+      TRUST_PROXY: "true"
+      # Optional defence in depth: make rtp2httpd require its own r2h-token too.
+      # Configure `r2h-token = ...` in rtp2httpd.conf and point this at the same value.
+      # UPSTREAM_TOKEN_FILE: "/run/secrets/r2h_token"
+      #
+      # Optional: pin the public origin written into playlist URLs, otherwise it
+      # is derived from X-Forwarded-Proto / X-Forwarded-Host / Host.
+      # PUBLIC_BASE_URL: "https://iptv.example.com:5001"
+      #
+      # Optional: serve HTTPS directly from this container (no separate reverse proxy).
+      # TLS_CERT_FILE: "/certs/fullchain.pem"
+      # TLS_KEY_FILE: "/certs/privkey.pem"
+    secrets:
+      - auth_password
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "node", "src/server.js", "--healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+secrets:
+  auth_password:
+    file: ./secrets/auth_password
+  # r2h_token:
+  #   file: ./secrets/r2h_token
